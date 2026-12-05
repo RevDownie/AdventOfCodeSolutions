@@ -21,21 +21,16 @@ main :: proc() {
 
 part1 :: proc(data: string) -> int {
     // Pass 1: count occurrences of every number by walking the raw bytes
+    // Assumes one number per line and that every number (including the last) is followed by a single '\n'
     counts: [1000]u32
     number := 0
-    in_number := false
     for b in transmute([]u8)data {
         if b >= '0' {
             number = number * 10 + int(b - '0')
-            in_number = true
-        } else if in_number {
+        } else {
             counts[number] += 1
             number = 0
-            in_number = false
         }
-    }
-    if in_number {
-        counts[number] += 1
     }
 
     // Pass 2: track the 3 most frequent numbers, best first
