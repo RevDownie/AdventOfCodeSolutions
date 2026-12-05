@@ -5,3 +5,4 @@
 *.lock
 input.txt
 */input_*.txt
+**/input_*.txt
