@@ -9,7 +9,8 @@ input_file :: #load("input_day2.txt", string)
 ///
 /// Part 1 - Count the steps to read the input along the infinitely repeating pattern "roygbv", always moving
 ///          forward to the next occurrence of each character (a repeated character is a full lap of 6)
-/// Part 2 - TODO
+/// Part 2 - Rearrange the input to maximise the steps. Grouping each colour into one block and ordering the blocks
+///          r, v, b, g, y, o (always stepping back one index) is the longest route
 ///
 main :: proc() {
     start_time := time.now()
@@ -39,11 +40,29 @@ run :: proc(data: string) -> (int, int) {
     // in the range 1..6, so a repeat is a full lap
     steps := 0
     prev := 0
+    counts: [PATTERN_LEN]int
     for c in colours {
         idx := pattern_index[c]
-        steps += (idx - prev + PATTERN_LEN - 1) % PATTERN_LEN + 1
+        steps += step_to(prev, idx)
         prev = idx
+        counts[idx] += 1
     }
 
-    return steps, 0
+    // Longest route: one block per colour, visited in the order r, v, b, g, y, o. Each repeat in a block is a full
+    // lap and each move to the next block is 5 steps (more if a colour is missing)
+    longest_steps := 0
+    prev = 0
+    for idx in ([PATTERN_LEN]int{0, 5, 4, 3, 2, 1}) {
+        if counts[idx] > 0 {
+            longest_steps += step_to(prev, idx) + (counts[idx] - 1) * PATTERN_LEN
+            prev = idx
+        }
+    }
+
+    return steps, longest_steps
+}
+
+// Forward steps (1..6) from one index of the pattern to the next occurrence of another
+step_to :: #force_inline proc(from, to: int) -> int {
+    return (to - from + PATTERN_LEN - 1) % PATTERN_LEN + 1
 }
