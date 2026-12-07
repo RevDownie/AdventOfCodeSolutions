@@ -1,7 +1,6 @@
 package main
 
 import "core:fmt"
-import "core:slice"
 import "core:time"
 
 input_file :: #load("input_day5.txt", string)
@@ -9,7 +8,8 @@ input_file :: #load("input_day5.txt", string)
 /// Advent of code - Day 5
 ///
 /// Part 1 - Press at most 3 buttons on a microwave starting from 0 and sum every distinct number that can be reached
-/// Part 2 - TODO
+/// Part 2 - As part 1 but with no limit on the number of presses. The display only shows 4 digits so any press that
+///          would need more is ignored
 ///
 main :: proc() {
     start_time := time.now()
@@ -19,7 +19,9 @@ main :: proc() {
     fmt.printf("Part 1: %d, Part 2: %d, ms: %f\n", result_1, result_2, time.duration_milliseconds(duration))
 }
 
-MAX_PRESSES :: 3
+// Part 1 allows 3 presses and an effectively unlimited display, part 2 allows any number of presses on a 4 digit display
+PART1_MAX_PRESSES :: 3
+PART2_MAX_VALUE :: 9999
 
 ButtonKind :: enum {
     Append,
@@ -42,23 +44,42 @@ run :: proc(data: string) -> (int, int) {
     buttons := parse(data)
     defer delete(buttons)
 
-    // Every sequence of presses and the number it leaves on the screen
-    reached: [dynamic]int
-    defer delete(reached)
-    press_all(buttons[:], 0, MAX_PRESSES, &reached)
+    return reachable_sum(buttons[:], PART1_MAX_PRESSES, max(int)), reachable_sum(buttons[:], max(int), PART2_MAX_VALUE)
+}
 
-    // Sum each distinct number once
-    slice.sort(reached[:])
-    sum := 0
-    previous := -1
-    for value in reached {
-        if value != previous {
-            sum += value
+// Sum of every distinct number that can be shown within max_presses presses, ignoring presses that give a number above
+// max_value. Rather than trying every sequence of presses we do a breadth first search over the numbers themselves:
+// the display can only hold a limited number of values so each is expanded once, at the fewest presses that reach it
+reachable_sum :: proc(buttons: []Button, max_presses, max_value: int) -> int {
+    seen := make(map[int]struct{})
+    defer delete(seen)
+    frontier: [dynamic]int
+    defer delete(frontier)
+    next: [dynamic]int
+    defer delete(next)
+
+    seen[0] = {}
+    append(&frontier, 0)
+    for presses := 0; presses < max_presses && len(frontier) > 0; presses += 1 {
+        clear(&next)
+        for value in frontier {
+            for button in buttons {
+                result := press(button, value)
+                if result > max_value || result in seen {
+                    continue
+                }
+                seen[result] = {}
+                append(&next, result)
+            }
         }
-        previous = value
+        frontier, next = next, frontier
     }
 
-    return sum, 0
+    sum := 0
+    for value in seen {
+        sum += value
+    }
+    return sum
 }
 
 // Assumes a single line of space separated buttons in square brackets with single digit replace values, followed by '\n'
@@ -107,16 +128,6 @@ parse_number :: proc(text: string) -> int {
         number = number * 10 + int(c - '0')
     }
     return number
-}
-
-press_all :: proc(buttons: []Button, value, presses_left: int, reached: ^[dynamic]int) {
-    append(reached, value)
-    if presses_left == 0 {
-        return
-    }
-    for button in buttons {
-        press_all(buttons, press(button, value), presses_left - 1, reached)
-    }
 }
 
 press :: proc(button: Button, value: int) -> int {
