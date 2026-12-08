@@ -20,16 +20,14 @@ when TEST {
 ///
 /// Part 1 - The lights form a square grid described by wires between neighbouring lights. Find the light in the
 ///          exact middle of the grid
-///
-///          A light has 4 wires unless it is on the edge of the grid (3) or in a corner (2). So if we keep removing every
-///          light that has fewer than 4 wires left, we peel the grid one outer ring at a time and the last light left is
-///          the middle
 /// Part 2 - The grid has to be flipped and rotated so lights 1, 2 and 3 sit at given coordinates. Find where another
 ///          light ends up
 ///
-///          Give every light a (row, column) in the grid from its distance to two adjacent corners. The orientation
-///          is then one of the 8 ways to flip and rotate a square grid plus a shift, and exactly one of them puts
-///          lights 1, 2 and 3 where they should be
+///          Both parts start by straightening the grid. Take a corner and a corner on the same edge: a light at
+///          (u, v) is u + v wires from the first and u + (side - 1 - v) from the second, which gives every light its
+///          (u, v). Part 1 is then the light in the middle of that grid. For part 2 the orientation is one of the 8
+///          ways to flip and rotate a square grid plus a shift, and exactly one of them puts lights 1, 2 and 3 where
+///          they should be
 ///
 main :: proc() {
     start_time := time.now()
@@ -48,10 +46,19 @@ Graph :: struct {
     degree:     [MAX_ID + 1]u8,
 }
 
+// Where every light is in the grid, in an arbitrary orientation. Lights that don't exist have position (-1, -1)
+Straightened :: struct {
+    side:     int,
+    position: [MAX_ID + 1][2]int,
+}
+
 run :: proc(data: string) -> (int, [2]int) {
     graph: Graph
     parse(data, &graph)
-    return middle_light(&graph), oriented_position(&graph, anchors, query_light)
+
+    grid: Straightened
+    straighten(&graph, &grid)
+    return middle_light(&grid), oriented_position(&grid, anchors, query_light)
 }
 
 // Assumes lines of the form "light-neighbour,neighbour,...", each followed by '\n'
@@ -96,57 +103,18 @@ link :: proc(graph: ^Graph, from, to: int) {
     graph.degree[from] += 1
 }
 
-// Peel off every light with fewer than 4 wires left, one ring at a time, until one remains. Returns 0 if the grid is
-// an even size as there is no single middle light
-middle_light :: proc(graph: ^Graph) -> int {
-    wires_left := graph.degree
-    alive: [MAX_ID + 1]bool
-    lights: [dynamic]u16
-    defer delete(lights)
+// The light at the centre of the grid. Returns 0 if the grid is an even size as there is no single middle light
+middle_light :: proc(grid: ^Straightened) -> int {
+    if grid.side % 2 == 0 {
+        return 0
+    }
+    middle := [2]int{(grid.side - 1) / 2, (grid.side - 1) / 2}
     for id in 1 ..= MAX_ID {
-        if graph.degree[id] > 0 {
-            append(&lights, u16(id))
-            alive[id] = true
+        if grid.position[id] == middle {
+            return id
         }
     }
-
-    ring: [dynamic]u16
-    defer delete(ring)
-    for len(lights) > 1 {
-        clear(&ring)
-        for light in lights {
-            if wires_left[light] < 4 {
-                append(&ring, light)
-            }
-        }
-        if len(ring) == len(lights) {
-            return 0
-        }
-
-        // Remove the whole ring at once, then every light next to it loses a wire
-        for light in ring {
-            alive[light] = false
-        }
-        for light in ring {
-            for k in 0 ..< int(graph.degree[light]) {
-                other := graph.neighbours[light][k]
-                if alive[other] {
-                    wires_left[other] -= 1
-                }
-            }
-        }
-
-        kept := 0
-        for light in lights {
-            if alive[light] {
-                lights[kept] = light
-                kept += 1
-            }
-        }
-        resize(&lights, kept)
-    }
-
-    return int(lights[0])
+    return 0
 }
 
 // Distance in wires from the start light to every light
@@ -171,8 +139,8 @@ distances :: proc(graph: ^Graph, start: int, dist: ^[MAX_ID + 1]i16) {
     }
 }
 
-// Coordinates of the query light once lights 1, 2 and 3 are at the anchor coordinates
-oriented_position :: proc(graph: ^Graph, anchors: [3][2]int, query: int) -> [2]int {
+// Give every light its (row, column) in the grid from its distance to two adjacent corners
+straighten :: proc(graph: ^Graph, grid: ^Straightened) {
     count := 0
     corner := 0
     for id in 1 ..= MAX_ID {
@@ -187,6 +155,7 @@ oriented_position :: proc(graph: ^Graph, anchors: [3][2]int, query: int) -> [2]i
     for side * side < count {
         side += 1
     }
+    grid.side = side
 
     // Take one corner as the origin and a corner a side away from it along the grid edge as the other, so a light at
     // (row, column) is row + column from the first and row + (side - 1 - column) from the second
@@ -201,15 +170,22 @@ oriented_position :: proc(graph: ^Graph, anchors: [3][2]int, query: int) -> [2]i
     }
     distances(graph, corner_b, &from_b)
 
-    grid_position :: proc(from_a, from_b: ^[MAX_ID + 1]i16, side, id: int) -> [2]int {
+    for id in 1 ..= MAX_ID {
+        if graph.degree[id] == 0 {
+            grid.position[id] = {-1, -1}
+            continue
+        }
         a, b := int(from_a[id]), int(from_b[id])
-        return {(a + b - (side - 1)) / 2, (a - b + (side - 1)) / 2}
+        grid.position[id] = {(a + b - (side - 1)) / 2, (a - b + (side - 1)) / 2}
     }
+}
 
-    p1 := grid_position(&from_a, &from_b, side, 1)
-    p2 := grid_position(&from_a, &from_b, side, 2)
-    p3 := grid_position(&from_a, &from_b, side, 3)
-    target := grid_position(&from_a, &from_b, side, query)
+// Coordinates of the query light once lights 1, 2 and 3 are at the anchor coordinates
+oriented_position :: proc(grid: ^Straightened, anchors: [3][2]int, query: int) -> [2]int {
+    p1 := grid.position[1]
+    p2 := grid.position[2]
+    p3 := grid.position[3]
+    target := grid.position[query]
 
     // The 8 ways to flip and rotate: optionally swap the two axes, then optionally negate each
     for orientation in 0 ..< 8 {
