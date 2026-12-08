@@ -4,7 +4,14 @@ import "core:fmt"
 import "core:math/bits"
 import "core:time"
 
-input_file :: #load("input_day4.txt", string)
+// Build with -define:TEST=true to run the example from the puzzle instead of the real input
+TEST :: #config(TEST, false)
+
+when TEST {
+    input_file :: #load("test_day4.txt", string)
+} else {
+    input_file :: #load("input_day4.txt", string)
+}
 
 /// Advent of code - Day 4
 ///
